@@ -8,7 +8,8 @@ var builder = WebApplication.CreateBuilder(args);
 // The published, self-contained exe should behave like a double-click desktop
 // app, so bind a fixed http port on localhost. Port 3000 is mandatory here, not
 // just convenient: the Workday OAuth client's registered redirect URI is
-// http://localhost:3000/api/auth/callback, and OAuth only returns to that exact
+// http://wqlstudio.localtest.me:3000/api/auth/callback (see publicHost below),
+// and OAuth only returns to that exact
 // URL. launchSettings.json pins this during development but is NOT used by a
 // published exe, so it must be set here for the packaged build. An explicit
 // ASPNETCORE_URLS (or --urls) still wins.
@@ -18,6 +19,20 @@ var launchUrl = string.IsNullOrWhiteSpace(configuredUrls)
     : configuredUrls.Split(';', StringSplitOptions.RemoveEmptyEntries)[0].Trim();
 if (string.IsNullOrWhiteSpace(configuredUrls))
     builder.WebHost.UseUrls(launchUrl);
+
+// ── Public host name for the browser + OAuth redirect URI ───────────────────
+// Workday's edge firewall (auth.api.workday.com) returns an HTML 403 for any
+// token request whose body contains a localhost / 127.0.0.1 URL, so a
+// redirect_uri of http://localhost:3000/... can never complete the code
+// exchange. Instead the browser uses a host name that resolves to 127.0.0.1
+// but isn't a loopback literal: *.localtest.me is public DNS that always
+// answers 127.0.0.1, so no hosts-file edit is needed. Kestrel still listens
+// only on loopback. The API client must register
+// http://wqlstudio.localtest.me:3000/api/auth/callback.
+// WQLSTUDIO_HOST overrides the name (e.g. a hosts-file alias where DNS
+// rebinding protection blocks localtest.me); set it to "localhost" to opt out.
+var publicHost = (Environment.GetEnvironmentVariable("WQLSTUDIO_HOST") ?? "").Trim();
+if (publicHost.Length == 0) publicHost = "wqlstudio.localtest.me";
 
 // ── JSON: camelCase over the wire, matching the client + the Monaco JS ──────
 builder.Services
@@ -52,6 +67,13 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient(WorkdayClient.HttpClientName, c =>
 {
     c.Timeout = TimeSpan.FromSeconds(100);
+    // .NET's HttpClient sends no User-Agent by default, and Workday's edge
+    // firewall blocks requests without one (an HTML "Your request has been
+    // blocked" 403 on the token call, even with valid credentials). Identify
+    // the app on every Workday call, token exchange included.
+    var version = typeof(WorkdayClient).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+    c.DefaultRequestHeaders.UserAgent.TryParseAdd($"WQLStudio/{version}");
+    c.DefaultRequestHeaders.UserAgent.TryParseAdd($"(.NET {Environment.Version})");
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 {
     AllowAutoRedirect = false,
@@ -67,6 +89,29 @@ if (app.Environment.IsDevelopment())
 {
     app.UseWebAssemblyDebugging();
 }
+
+// Anything reached on a loopback literal (old bookmarks, the dev launch
+// profile) is bounced to the public host. This matters beyond the redirect
+// URI: the session cookie is per host, so login must start on the same host
+// the OAuth callback returns to, or the callback fails with state_mismatch.
+// http only: the dev https profile's certificate covers localhost alone.
+app.Use(async (ctx, next) =>
+{
+    var host = ctx.Request.Host.Host;
+    var isLoopbackLiteral =
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        host == "127.0.0.1" || host == "[::1]" || host == "::1";
+    if (isLoopbackLiteral &&
+        ctx.Request.Scheme == "http" &&
+        !host.Equals(publicHost, StringComparison.OrdinalIgnoreCase))
+    {
+        var target = new HostString(publicHost, ctx.Request.Host.Port ?? 80);
+        ctx.Response.Redirect(
+            $"http://{target}{ctx.Request.PathBase}{ctx.Request.Path}{ctx.Request.QueryString}");
+        return;
+    }
+    await next();
+});
 
 // Serve the Blazor WebAssembly client's framework files + static assets.
 app.UseBlazorFrameworkFiles();
@@ -106,6 +151,12 @@ app.Lifetime.ApplicationStarted.Register(() =>
             .Replace("0.0.0.0", "localhost")
             .Replace("[::]", "localhost")
             .Replace("+", "localhost");
+        // Open on the public host so login starts where the callback lands.
+        if (Uri.TryCreate(open, UriKind.Absolute, out var openUri) &&
+            openUri.IsLoopback && openUri.Scheme == Uri.UriSchemeHttp)
+        {
+            open = new UriBuilder(openUri) { Host = publicHost }.Uri.GetLeftPart(UriPartial.Authority);
+        }
         Process.Start(new ProcessStartInfo(open) { UseShellExecute = true });
     }
     catch

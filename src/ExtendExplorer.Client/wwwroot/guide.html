@@ -350,6 +350,16 @@
         <h2>Login &amp; setup</h2>
         <p>WQL Studio signs in to a Workday tenant using OAuth <strong>Authorization Code + PKCE</strong> against an API client registered on that tenant. Your tenant connections are stored locally in your browser; the access token is held server-side and never exposed to the page.</p>
 
+        <h3>Starting WQL Studio</h3>
+        <p>Run <code>WQLStudio.exe</code>. A browser opens on <code>http://wqlstudio.localtest.me:3000</code>. That name always points back to your own computer, so the app is still running locally, on port 3000; nothing goes through an outside server. If you open <code>http://localhost:3000</code> instead, the app sends you on to the <code>wqlstudio.localtest.me</code> address.</p>
+        <div class="note"><strong>Why not <code>localhost</code>?</strong> Workday's sign-in service blocks any request that contains a <code>localhost</code> address, so signing in could never finish there. Always use the <code>wqlstudio.localtest.me</code> address, including in the API client's Redirect URI below.</div>
+        <div class="warn" id="upgrading"><strong>Upgrading from a version that ran on <code>localhost:3000</code>?</strong> Two things change:
+          <ul>
+            <li><strong>Redirect URI.</strong> On the Developer Site, change the API client's Redirect URI to <code>http://wqlstudio.localtest.me:3000/api/auth/callback</code>.</li>
+            <li><strong>Saved connections.</strong> Your browser keeps saved connections per address, so the ones saved under <code>localhost:3000</code> won't appear at the new address. Before upgrading, use <strong>Export settings</strong> in the old version, then <strong>Import settings</strong> in the new one (see <a href="#import-export">Import / export settings</a>). If you've already upgraded, start the old exe once to export them.</li>
+          </ul>
+        </div>
+
         <h3>1. Before you start, register an API client</h3>
         <p>In the Workday <strong>Developer Site</strong>, go to <strong>API Clients</strong> and create one for the tenant you want to query.</p>
         <figure class="shot" data-src="guide/api-client-create.png" data-cap="Creating the API client on the Workday Developer Site, note the Redirect URI."></figure>
@@ -358,11 +368,11 @@
           <tbody>
             <tr><td><code>Name</code></td><td>Anything recognisable, e.g. “Acme WQL”.</td></tr>
             <tr><td><code>Scopes</code></td><td>The functional areas you intend to query. Include <strong>Workday Extend</strong> so your custom business objects are reachable; add others (Personal Data, Staffing, Core Compensation…) as your use requires. You can only query what the client is scoped for.</td></tr>
-            <tr><td><code>Redirect URI</code></td><td>Exactly <code>http://localhost:3000/api/auth/callback</code>.</td></tr>
+            <tr><td><code>Redirect URI</code></td><td>Exactly <code>http://wqlstudio.localtest.me:3000/api/auth/callback</code>.</td></tr>
             <tr><td><code>Authorized CORS Domains</code></td><td>Required by the form. Set per your organisation's security guidance.</td></tr>
           </tbody>
         </table>
-        <div class="warn"><strong>The redirect URI must match exactly, including the port.</strong> WQL Studio always runs on <code>localhost:3000</code> so this one registered URI works for everyone, on their own machine. If something else is already using port 3000, the app won't be reachable there and login will fail.</div>
+        <div class="warn"><strong>The redirect URI must match exactly, including the port.</strong> WQL Studio always runs on port 3000 of your own machine, reached as <code>wqlstudio.localtest.me</code>, so this one registered URI works for everyone. Don't register a <code>localhost</code> URI; sign-in will fail with it. If something else is already using port 3000, the app won't be reachable there and login will fail.</div>
         <p>After saving, Workday shows the client's <strong>Client ID</strong> and <strong>Client Secret</strong>. Keep them handy, they go straight into the connection form in the next step.</p>
         <div class="note"><strong>Missing a field later?</strong> If a query returns nothing you expect, or a business object isn't listed, the API client's <em>scopes</em> are the usual cause, you can edit them on the same page.</div>
 
@@ -397,7 +407,7 @@
         </ul>
         <figure class="shot" data-src="guide/login-connection-manage.png" data-cap="Saved connections with Edit, Duplicate and Delete, and the delete confirmation prompt."></figure>
 
-        <h3>Import / export settings</h3>
+        <h3 id="import-export">Import / export settings</h3>
         <p>Use <strong>Export settings</strong> to download all your connections as a JSON file, and <strong>Import settings</strong> to load them on another machine or share with a colleague. Importing adds the file's connections to your list and reports how many were read and saved (e.g. <em>“Imported 3 connections, 3 saved.”</em>).</p>
         <figure class="shot" data-src="guide/login-import-export.png" data-cap="Export / import all saved connections as a settings file."></figure>
         <div class="warn"><strong>The settings file contains client secrets in plain text.</strong> Keep it somewhere safe and import it when required.</div>
@@ -409,6 +419,9 @@
         <figure class="shot" data-src="guide/explorer-overview.png" data-cap="The Explorer layout: schema tree, toolbar, editor, and results."></figure>
         <h3>Loading the schema</h3>
         <p>When the app opens, a <strong>Loading business objects</strong> popup shows how many have arrived (for example <em>1,500 of 4,200 business objects (35%)</em>). The same popup, <strong>Loading fields</strong>, appears when you expand a large business object, or choose <em>load all</em>. While it's up, nothing else can be clicked and queries won't run, including <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, so a query can't compete with the load. Small loads finish before the popup has time to appear.</p>
+        <figure class="shot" data-src="guide/loading-business-objects-start.png" data-cap="Start-up: until Workday reports how many business objects there are, the bar slides back and forth."></figure>
+        <figure class="shot" data-src="guide/loading-business-objects.png" data-cap="Once the total is known, the popup counts up (here 2,000 of 2,811 business objects)."></figure>
+        <figure class="shot" data-src="guide/loading-fields.png" data-cap="Expanding a large business object (allWorkers) shows the same popup for its fields."></figure>
 
         <h3>Resizing the panes</h3>
         <ul>
@@ -443,6 +456,7 @@
           <li>Sources with a <code>⚙ Filters &amp; prompts</code> entry let you build a prompted FROM clause.</li>
         </ul>
         <figure class="shot" data-src="guide/select-schema-tree.png" data-cap="The schema tree, data sources, fields with type glyphs, and filters."></figure>
+        <figure class="shot" data-src="guide/tree-kind-switch.png" data-cap="All / Custom / Delivered narrows the list; each button shows its count."></figure>
 
         <h4>Filters &amp; prompts</h4>
         <p>Clicking <code>⚙ Filters &amp; prompts</code> opens a dialog for building a prompted <code>FROM</code> clause:</p>
@@ -452,6 +466,7 @@
           <li>Click <strong>Build query</strong> (disabled until every required prompt is filled). A new query using that <code>FROM</code> clause is added to the editor, ready for you to add fields.</li>
         </ol>
         <div class="tip"><strong>Big BOs.</strong> Very wide objects (like <code>allWorkers</code>) load their first 2,000 fields immediately; use <strong>“Showing N of M, load all”</strong> to pull the rest. Autocomplete uses the same 2,000 fields, and the full list once you've loaded all.</div>
+        <figure class="shot" data-src="guide/tree-load-all.png" data-cap="A wide object loads its first 2,000 fields; “Showing 2000 of 4425, load all” fetches the rest."></figure>
 
         <h3>Writing WQL</h3>
         <p>The editor has WQL syntax highlighting and schema-aware autocomplete, press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to see data sources, fields, and keywords. Run with <strong>Run 🟢</strong>.</p>
@@ -515,6 +530,8 @@ FROM allLocations;</code></pre>
       <section id="insert">
         <h2>Insert</h2>
         <div class="note"><strong>Custom BOs only.</strong> Insert / Update / Delete are enabled only for business objects that carry your <code>BO Company ID</code>. Set that on the connection, then switch to a write mode and the tree filters to just your custom BOs. Clicking <strong>use</strong> on one starts a query that selects every field, <code>workdayID</code> first, so you see whole records.</div>
+        <figure class="shot" data-src="guide/write-mode-custom-only.png" data-cap="In a write mode the tree lists only your custom BOs, marked with your BO Company ID."></figure>
+        <figure class="shot" data-src="guide/use-all-fields.png" data-cap="“use” on a custom BO adds a query selecting every field, below the query you already had."></figure>
         <p>Switch to <strong>Insert</strong> mode, pick a custom BO, and run to see its current rows. Then create records one of three ways.</p>
         <figure class="shot" data-src="guide/insert-mode.png" data-cap="Insert mode on a custom BO, clone buttons on each row, plus New record and Bulk insert."></figure>
 
@@ -642,7 +659,7 @@ WHERE applicantName contains 'TEST'</code></pre>
           <li class="kbd-row"><kbd>Ctrl</kbd> + <kbd>/</kbd>, toggle a line comment (editor-only; stripped before the query runs)</li>
         </ul>
         <div class="tip"><strong>Reference filters use <code>in (…)</code>.</strong> Drilling and instance filters build <code>WHERE field in (&lt;id&gt;)</code>; <code>=</code> is only used for boolean / date / numeric / text values.</div>
-        <div class="note"><strong>Where things are stored.</strong> Connections and pane sizes live in your browser (localStorage). Saved queries are files you keep yourself.</div>
+        <div class="note"><strong>Where things are stored.</strong> Connections and pane sizes live in your browser (localStorage), tied to the address the app is opened on (<code>wqlstudio.localtest.me:3000</code>) and to that browser. Use <strong>Export settings</strong> to move them to another browser or machine. Saved queries are files you keep yourself.</div>
       </section>
 
       <section id="limits">
@@ -669,7 +686,11 @@ WHERE applicantName contains 'TEST'</code></pre>
           <thead><tr><th>You see</th><th>What it means / what to do</th></tr></thead>
           <tbody>
             <tr><td>You're sent back to the Connect screen</td><td>Your session expired (Workday access tokens are short-lived). Click <strong>Connect</strong> again, your query text is lost, so <strong>Save query</strong> anything long first.</td></tr>
-            <tr><td>Login fails, or the browser can't reach <code>localhost:3000</code></td><td>Another program is using port 3000, or the API client's Redirect URI isn't exactly <code>http://localhost:3000/api/auth/callback</code>.</td></tr>
+            <tr><td>Login fails with <em>“Token endpoint returned non-JSON response”</em> or <em>“Token exchange failed: HTTP 403”</em></td><td>Workday's firewall blocked the sign-in. The usual cause is a <code>localhost</code> Redirect URI: register exactly <code>http://wqlstudio.localtest.me:3000/api/auth/callback</code> on the API client and open the app at that address.</td></tr>
+            <tr><td>Workday says the redirect URI is invalid or doesn't match</td><td>The API client's Redirect URI isn't exactly <code>http://wqlstudio.localtest.me:3000/api/auth/callback</code>. Check the <code>http</code>, the port and the path.</td></tr>
+            <tr><td>The browser can't reach <code>wqlstudio.localtest.me:3000</code></td><td>Check that <code>WQLStudio.exe</code> is running and that no other program is using port 3000. If it is running, your network may not resolve <code>localtest.me</code> (some routers and company networks block names that point back to your own computer). Ask your IT team to add <code>127.0.0.1 wqlstudio.localtest.me</code> to your computer's hosts file (<code>C:\Windows\System32\drivers\etc\hosts</code>); nothing else needs to change.</td></tr>
+            <tr><td>Your saved connections are gone</td><td>The app was opened at a different address from the one they were saved under (for example, after upgrading from a version that ran on <code>localhost:3000</code>). See <a href="#upgrading">Upgrading</a> above: export them from the old version and import them here.</td></tr>
+            <tr><td>Login returns to the Connect screen with <em>“state_mismatch”</em></td><td>Sign-in started at one address and came back to another, or it started in another tab. Open the app at <code>http://wqlstudio.localtest.me:3000</code> and click <strong>Connect</strong> again.</td></tr>
             <tr><td>A business object or field isn't listed, or a query returns nothing you expect</td><td>Usually the API client's <strong>scopes</strong>. Add the functional area on the Developer Site and reconnect.</td></tr>
             <tr><td><em>“Set a BO Company ID on this connection to use Insert, Update or Delete mode.”</em></td><td>Edit the connection and fill in <code>BO Company ID</code>.</td></tr>
             <tr><td><em>“… mode works only on custom BOs (those containing “_abcdef_”).”</em></td><td>The query's <code>FROM</code> isn't one of your custom BOs. Pick one from the tree (it filters to custom BOs in write modes).</td></tr>

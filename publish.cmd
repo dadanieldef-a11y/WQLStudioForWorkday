@@ -3,7 +3,7 @@ REM ── Package WQL Studio for colleagues ───────────�
 REM Publishes the Server project self-contained for win-x64 (the .NET 8 runtime
 REM is bundled, so target machines need nothing installed), then zips it. Send
 REM the zip; colleagues unzip and run WQLStudio.exe — a browser opens
-REM on http://localhost:3000 automatically.
+REM on http://wqlstudio.localtest.me:3000 automatically.
 REM
 REM Requires the .NET 8 SDK on THIS machine only (to build). Run from anywhere:
 REM   publish.cmd
@@ -38,6 +38,6 @@ if errorlevel 1 (
 echo(
 echo ============================================================
 echo Unzip and run  WQLStudio.exe
-echo A browser opens on http://localhost:3000 automatically.
+echo A browser opens on http://wqlstudio.localtest.me:3000 automatically.
 echo ============================================================
 endlocal
