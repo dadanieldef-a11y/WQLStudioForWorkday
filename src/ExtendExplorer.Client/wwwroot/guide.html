@@ -351,11 +351,11 @@
         <p>WQL Studio signs in to a Workday tenant using OAuth <strong>Authorization Code + PKCE</strong> against an API client registered on that tenant. Your tenant connections are stored locally in your browser; the access token is held server-side and never exposed to the page.</p>
 
         <h3>Starting WQL Studio</h3>
-        <p>Run <code>WQLStudio.exe</code>. A browser opens on <code>http://wqlstudio.localtest.me:3000</code>. That name always points back to your own computer, so the app is still running locally, on port 3000; nothing goes through an outside server. If you open <code>http://localhost:3000</code> instead, the app sends you on to the <code>wqlstudio.localtest.me</code> address.</p>
-        <div class="note"><strong>Why not <code>localhost</code>?</strong> Workday's sign-in service blocks any request that contains a <code>localhost</code> address, so signing in could never finish there. Always use the <code>wqlstudio.localtest.me</code> address, including in the API client's Redirect URI below.</div>
+        <p>Run <code>WQLStudio.exe</code>. A browser opens on <code>http://wqlstudio.localhost:3000</code>. Browsers always send <code>.localhost</code> names to your own computer, so the app is still running locally, on port 3000; nothing goes through an outside server. If you open <code>http://localhost:3000</code> instead, the app sends you on to the <code>wqlstudio.localhost</code> address.</p>
+        <div class="note"><strong>Why not <code>localhost</code>?</strong> Workday's sign-in service blocks requests that contain a plain <code>localhost</code> address, so signing in could never finish there. Always use the <code>wqlstudio.localhost</code> address, including in the API client's Redirect URI below.</div>
         <div class="warn" id="upgrading"><strong>Upgrading from a version that ran on <code>localhost:3000</code>?</strong> Two things change:
           <ul>
-            <li><strong>Redirect URI.</strong> On the Developer Site, change the API client's Redirect URI to <code>http://wqlstudio.localtest.me:3000/api/auth/callback</code>.</li>
+            <li><strong>Redirect URI.</strong> On the Developer Site, change the API client's Redirect URI to <code>http://wqlstudio.localhost:3000/api/auth/callback</code>.</li>
             <li><strong>Saved connections.</strong> Your browser keeps saved connections per address, so the ones saved under <code>localhost:3000</code> won't appear at the new address. Before upgrading, use <strong>Export settings</strong> in the old version, then <strong>Import settings</strong> in the new one (see <a href="#import-export">Import / export settings</a>). If you've already upgraded, start the old exe once to export them.</li>
           </ul>
         </div>
@@ -368,11 +368,11 @@
           <tbody>
             <tr><td><code>Name</code></td><td>Anything recognisable, e.g. “Acme WQL”.</td></tr>
             <tr><td><code>Scopes</code></td><td>The functional areas you intend to query. Include <strong>Workday Extend</strong> so your custom business objects are reachable; add others (Personal Data, Staffing, Core Compensation…) as your use requires. You can only query what the client is scoped for.</td></tr>
-            <tr><td><code>Redirect URI</code></td><td>Exactly <code>http://wqlstudio.localtest.me:3000/api/auth/callback</code>.</td></tr>
+            <tr><td><code>Redirect URI</code></td><td>Exactly <code>http://wqlstudio.localhost:3000/api/auth/callback</code>.</td></tr>
             <tr><td><code>Authorized CORS Domains</code></td><td>Required by the form. Set per your organisation's security guidance.</td></tr>
           </tbody>
         </table>
-        <div class="warn"><strong>The redirect URI must match exactly, including the port.</strong> WQL Studio always runs on port 3000 of your own machine, reached as <code>wqlstudio.localtest.me</code>, so this one registered URI works for everyone. Don't register a <code>localhost</code> URI; sign-in will fail with it. If something else is already using port 3000, the app won't be reachable there and login will fail.</div>
+        <div class="warn"><strong>The redirect URI must match exactly, including the port.</strong> WQL Studio always runs on port 3000 of your own machine, reached as <code>wqlstudio.localhost</code>, so this one registered URI works for everyone. Don't register a <code>localhost</code> URI; sign-in will fail with it. If something else is already using port 3000, the app won't be reachable there and login will fail.</div>
         <p>After saving, Workday shows the client's <strong>Client ID</strong> and <strong>Client Secret</strong>. Keep them handy, they go straight into the connection form in the next step.</p>
         <div class="note"><strong>Missing a field later?</strong> If a query returns nothing you expect, or a business object isn't listed, the API client's <em>scopes</em> are the usual cause, you can edit them on the same page.</div>
 
@@ -574,6 +574,7 @@ FROM allLocations;</code></pre>
         <h2>Delete</h2>
         <div class="warn"><strong>Deletes are permanent.</strong> There’s no undo, the records are removed via the API.</div>
         <p>Switch to <strong>Delete</strong> mode on a custom BO and run a query. The bar above the grid offers two ways to delete.</p>
+        <p>Deletes go in batches of 100 using the Extend API's bulk delete. Some business objects, such as attachment BOs, don't accept bulk delete; when Workday rejects the bulk call, WQL Studio deletes those records one at a time (5 in parallel) instead. You don't need to do anything differently; it's just slower.</p>
 
         <h3>Delete selected</h3>
         <p>Each row gets a checkbox; the header checkbox selects the whole page. Your selection is kept as you page with Prev / Next, so you can pick rows from several pages. Then click <strong>Delete N selected</strong>.</p>
@@ -659,7 +660,7 @@ WHERE applicantName contains 'TEST'</code></pre>
           <li class="kbd-row"><kbd>Ctrl</kbd> + <kbd>/</kbd>, toggle a line comment (editor-only; stripped before the query runs)</li>
         </ul>
         <div class="tip"><strong>Reference filters use <code>in (…)</code>.</strong> Drilling and instance filters build <code>WHERE field in (&lt;id&gt;)</code>; <code>=</code> is only used for boolean / date / numeric / text values.</div>
-        <div class="note"><strong>Where things are stored.</strong> Connections and pane sizes live in your browser (localStorage), tied to the address the app is opened on (<code>wqlstudio.localtest.me:3000</code>) and to that browser. Use <strong>Export settings</strong> to move them to another browser or machine. Saved queries are files you keep yourself.</div>
+        <div class="note"><strong>Where things are stored.</strong> Connections and pane sizes live in your browser (localStorage), tied to the address the app is opened on (<code>wqlstudio.localhost:3000</code>) and to that browser. Use <strong>Export settings</strong> to move them to another browser or machine. Saved queries are files you keep yourself.</div>
       </section>
 
       <section id="limits">
@@ -686,11 +687,11 @@ WHERE applicantName contains 'TEST'</code></pre>
           <thead><tr><th>You see</th><th>What it means / what to do</th></tr></thead>
           <tbody>
             <tr><td>You're sent back to the Connect screen</td><td>Your session expired (Workday access tokens are short-lived). Click <strong>Connect</strong> again, your query text is lost, so <strong>Save query</strong> anything long first.</td></tr>
-            <tr><td>Login fails with <em>“Token endpoint returned non-JSON response”</em> or <em>“Token exchange failed: HTTP 403”</em></td><td>Workday's firewall blocked the sign-in. The usual cause is a <code>localhost</code> Redirect URI: register exactly <code>http://wqlstudio.localtest.me:3000/api/auth/callback</code> on the API client and open the app at that address.</td></tr>
-            <tr><td>Workday says the redirect URI is invalid or doesn't match</td><td>The API client's Redirect URI isn't exactly <code>http://wqlstudio.localtest.me:3000/api/auth/callback</code>. Check the <code>http</code>, the port and the path.</td></tr>
-            <tr><td>The browser can't reach <code>wqlstudio.localtest.me:3000</code></td><td>Check that <code>WQLStudio.exe</code> is running and that no other program is using port 3000. If it is running, your network may not resolve <code>localtest.me</code> (some routers and company networks block names that point back to your own computer). Ask your IT team to add <code>127.0.0.1 wqlstudio.localtest.me</code> to your computer's hosts file (<code>C:\Windows\System32\drivers\etc\hosts</code>); nothing else needs to change.</td></tr>
+            <tr><td>Login fails with <em>“Token endpoint returned non-JSON response”</em> or <em>“Token exchange failed: HTTP 403”</em></td><td>Workday's firewall blocked the sign-in. The usual cause is a <code>localhost</code> Redirect URI: register exactly <code>http://wqlstudio.localhost:3000/api/auth/callback</code> on the API client and open the app at that address.</td></tr>
+            <tr><td>Workday says the redirect URI is invalid or doesn't match</td><td>The API client's Redirect URI isn't exactly <code>http://wqlstudio.localhost:3000/api/auth/callback</code>. Check the <code>http</code>, the port and the path.</td></tr>
+            <tr><td>The browser can't reach <code>wqlstudio.localhost:3000</code></td><td>Check that <code>WQLStudio.exe</code> is running and that no other program is using port 3000. Chrome, Edge and Firefox reach <code>.localhost</code> names on their own; if you use a different browser and it can't, ask your IT team to add <code>127.0.0.1 wqlstudio.localhost</code> to your computer's hosts file (<code>C:\Windows\System32\drivers\etc\hosts</code>); nothing else needs to change.</td></tr>
             <tr><td>Your saved connections are gone</td><td>The app was opened at a different address from the one they were saved under (for example, after upgrading from a version that ran on <code>localhost:3000</code>). See <a href="#upgrading">Upgrading</a> above: export them from the old version and import them here.</td></tr>
-            <tr><td>Login returns to the Connect screen with <em>“state_mismatch”</em></td><td>Sign-in started at one address and came back to another, or it started in another tab. Open the app at <code>http://wqlstudio.localtest.me:3000</code> and click <strong>Connect</strong> again.</td></tr>
+            <tr><td>Login returns to the Connect screen with <em>“state_mismatch”</em></td><td>Sign-in started at one address and came back to another, or it started in another tab. Open the app at <code>http://wqlstudio.localhost:3000</code> and click <strong>Connect</strong> again.</td></tr>
             <tr><td>A business object or field isn't listed, or a query returns nothing you expect</td><td>Usually the API client's <strong>scopes</strong>. Add the functional area on the Developer Site and reconnect.</td></tr>
             <tr><td><em>“Set a BO Company ID on this connection to use Insert, Update or Delete mode.”</em></td><td>Edit the connection and fill in <code>BO Company ID</code>.</td></tr>
             <tr><td><em>“… mode works only on custom BOs (those containing “_abcdef_”).”</em></td><td>The query's <code>FROM</code> isn't one of your custom BOs. Pick one from the tree (it filters to custom BOs in write modes).</td></tr>

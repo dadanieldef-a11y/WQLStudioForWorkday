@@ -30,7 +30,7 @@ original - this is a single-user developer tool, run locally.
 
 - .NET 8 SDK (to build; the published exe is self-contained)
 - A Workday tenant with an API client registered for Authorization Code + PKCE
-  (S256), with the redirect URI `http://wqlstudio.localtest.me:3000/api/auth/callback`.
+  (S256), with the redirect URI `http://wqlstudio.localhost:3000/api/auth/callback`.
   When a client secret is set on the connection the token call authenticates
   with HTTP Basic (confidential client); otherwise `client_id` goes in the body.
 
@@ -41,7 +41,7 @@ cd src/ExtendExplorer.Server
 dotnet run
 ```
 
-Then open <http://wqlstudio.localtest.me:3000> (`localhost:3000` redirects there). The `http` launch profile
+Then open <http://wqlstudio.localhost:3000> (`localhost:3000` redirects there). The `http` launch profile
 binds port 3000 to match the OAuth redirect URI. Add a connection on the Connect screen, make it
 active, and click **Connect** to start the OAuth flow.
 
@@ -68,21 +68,21 @@ active, and click **Connect** to start the OAuth flow.
 Things to know :
 
 - **Port 3000 is fixed on purpose(unless someone wants it changed).** OAuth only returns to the redirect URI
-  registered on the Workday API client - `http://wqlstudio.localtest.me:3000/api/auth/callback`
+  registered on the Workday API client - `http://wqlstudio.localhost:3000/api/auth/callback`
   - so the exe binds `http://localhost:3000` (set in `Program.cs`, since
   `launchSettings.json` is a dev-only file and isn't in the published build).
   Every user runs on their own machine's port 3000, so the one registered URI
   works for all of them.
 - **Why not `localhost` in the redirect URI?** Workday's edge firewall on
   `auth.api.workday.com` returns an HTML 403 for any token request whose body
-  contains a `localhost` / `127.0.0.1` URL, so the code exchange can never
-  succeed with a loopback redirect URI. `*.localtest.me` is public DNS that
-  always resolves to 127.0.0.1, so the browser still talks to the local exe
-  with no hosts-file edit, and the app opens on (and redirects `localhost:3000`
-  to) that host so the session cookie and OAuth callback share one origin.
-  Where a router or corporate DNS blocks names resolving to 127.0.0.1, add a
-  hosts-file alias and set `WQLSTUDIO_HOST` to it (and register that redirect
-  URI instead). If port 3000 is already in use
+  contains a bare `localhost` / `127.0.0.1` URL, so the code exchange can never
+  succeed with that redirect URI. A subdomain, `wqlstudio.localhost`, gets
+  through. Browsers resolve `*.localhost` to loopback themselves (no DNS, no
+  hosts file) and treat it as a secure context over http, so the File System
+  Access API (Save As, streaming export) still works. The app opens on (and
+  redirects `localhost:3000` to) that host so the session cookie and OAuth
+  callback share one origin. `WQLSTUDIO_HOST` overrides the host name (register
+  the matching redirect URI). If port 3000 is already in use
   on a machine, the app won't start on the expected URL and login will fail.
 - **Offline networks.** Monaco loads from a CDN; on a locked-down network the
   editor falls back to a plain textarea. Self-host Monaco (see the Monaco note

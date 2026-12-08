@@ -8,7 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 // The published, self-contained exe should behave like a double-click desktop
 // app, so bind a fixed http port on localhost. Port 3000 is mandatory here, not
 // just convenient: the Workday OAuth client's registered redirect URI is
-// http://wqlstudio.localtest.me:3000/api/auth/callback (see publicHost below),
+// http://wqlstudio.localhost:3000/api/auth/callback (see publicHost below),
 // and OAuth only returns to that exact
 // URL. launchSettings.json pins this during development but is NOT used by a
 // published exe, so it must be set here for the packaged build. An explicit
@@ -24,15 +24,15 @@ if (string.IsNullOrWhiteSpace(configuredUrls))
 // Workday's edge firewall (auth.api.workday.com) returns an HTML 403 for any
 // token request whose body contains a localhost / 127.0.0.1 URL, so a
 // redirect_uri of http://localhost:3000/... can never complete the code
-// exchange. Instead the browser uses a host name that resolves to 127.0.0.1
-// but isn't a loopback literal: *.localtest.me is public DNS that always
-// answers 127.0.0.1, so no hosts-file edit is needed. Kestrel still listens
-// only on loopback. The API client must register
-// http://wqlstudio.localtest.me:3000/api/auth/callback.
-// WQLSTUDIO_HOST overrides the name (e.g. a hosts-file alias where DNS
-// rebinding protection blocks localtest.me); set it to "localhost" to opt out.
+// exchange. The firewall matches the bare host only, so a subdomain of
+// localhost gets through: browsers resolve *.localhost to loopback themselves
+// (no DNS, no hosts file) and treat it as a secure context even over http, so
+// File System Access (Save As / streaming export) keeps working. Kestrel still
+// listens only on loopback. The API client must register
+// http://wqlstudio.localhost:3000/api/auth/callback.
+// WQLSTUDIO_HOST overrides the name; set it to "localhost" to opt out.
 var publicHost = (Environment.GetEnvironmentVariable("WQLSTUDIO_HOST") ?? "").Trim();
-if (publicHost.Length == 0) publicHost = "wqlstudio.localtest.me";
+if (publicHost.Length == 0) publicHost = "wqlstudio.localhost";
 
 // ── JSON: camelCase over the wire, matching the client + the Monaco JS ──────
 builder.Services

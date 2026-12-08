@@ -794,7 +794,8 @@ public sealed class WorkdayController : ControllerBase
     // ─────────────────────────────────────────────────────────────────────
     // POST /api/workday/delete   Body: { boName, ids[] }
     // Deletes via the Extend API's native bulk delete: DELETE {entity}?bulk=true
-    // with { "data": [ { "id": wid }, … ] }, up to 100 ids per call. Each id
+    // with { "data": [ { "id": wid }, … ] }, up to 100 ids per call (falling
+    // back to DELETE {entity}/{id} per record when bulk is rejected). Each id
     // still gets its own result row so the dialog can report per-record outcomes.
     // ─────────────────────────────────────────────────────────────────────
     // Matches the client's Delete all cap (1000); sent as 10 bulk calls max.
@@ -828,57 +829,144 @@ public sealed class WorkdayController : ControllerBase
             results.Add(new DeleteResultRow { Id = blank, Ok = false, Status = 0, Error = "empty id" });
         var valid = ids.Where(id => !string.IsNullOrEmpty(id)).Distinct().ToList();
 
+        // Some BO types (e.g. attachment BOs) reject bulk delete with a 400. The
+        // first such rejection switches this request to one DELETE {entity}/{id}
+        // per record for the rest of the ids, including the rejected batch.
+        var individual = false;
+
         for (var start = 0; start < valid.Count; start += DeleteBatchSize)
         {
             var chunk = valid.Skip(start).Take(DeleteBatchSize).ToList();
-            var body = JsonSerializer.Serialize(new { data = chunk.Select(id => new { id }) });
-            try
+
+            if (!individual)
             {
-                using var res = await _wd.FetchAsync(s, bulkUrl, HttpMethod.Delete, "application/json", body);
-                var text = await res.Content.ReadAsStringAsync();
-                if (res.IsSuccessStatusCode)
+                var body = JsonSerializer.Serialize(new { data = chunk.Select(id => new { id }) });
+                try
                 {
-                    results.AddRange(MapBulkDelete(chunk, text, (int)res.StatusCode));
-                }
-                else
-                {
+                    using var res = await _wd.FetchAsync(s, bulkUrl, HttpMethod.Delete, "application/json", body);
+                    var text = await res.Content.ReadAsStringAsync();
+                    if (res.IsSuccessStatusCode)
+                    {
+                        results.AddRange(MapBulkDelete(chunk, text, (int)res.StatusCode));
+                        continue;
+                    }
+
                     var errs = ParseErrors(text);
                     var msg = errs.Count > 0
                         ? string.Join("; ", errs.Select(e => e.Message))
                         : string.IsNullOrEmpty(text) ? res.ReasonPhrase : (text.Length > 300 ? text[..300] : text);
-                    _log.LogError("[delete] bulk batch failed: {Status} {Detail}", (int)res.StatusCode, msg);
+
+                    if ((int)res.StatusCode == 400)
+                    {
+                        _log.LogWarning("[delete] bulk delete rejected ({Detail}); deleting one record at a time", msg);
+                        individual = true;
+                        // fall through to the per-record path for this chunk
+                    }
+                    else
+                    {
+                        _log.LogError("[delete] bulk batch failed: {Status} {Detail}", (int)res.StatusCode, msg);
+                        results.AddRange(chunk.Select(id => new DeleteResultRow
+                        {
+                            Id = id, Ok = false, Status = (int)res.StatusCode, Error = msg,
+                        }));
+                        continue;
+                    }
+                }
+                catch (NotAuthenticatedException)
+                {
+                    // Token is dead. If nothing has been sent yet, a plain 401 lets the
+                    // client bounce to re-login.
+                    if (start == 0) return StatusCode(401, new { error = "not_authenticated" });
+
+                    // Otherwise earlier batches were already deleted: return their
+                    // results rather than losing them, and mark every id from this
+                    // batch on as not sent (a 401 means this batch was rejected).
+                    results.AddRange(NotSent(valid.Skip(start)));
+                    return Ok(new DeleteResponse { Results = results, Target = bulkUrl, SessionExpired = true });
+                }
+                catch (Exception e) when (!HttpContext.RequestAborted.IsCancellationRequested)
+                {
                     results.AddRange(chunk.Select(id => new DeleteResultRow
                     {
-                        Id = id, Ok = false, Status = (int)res.StatusCode, Error = msg,
+                        Id = id, Ok = false, Status = 0, Error = e.Message,
                     }));
+                    continue;
                 }
             }
-            catch (NotAuthenticatedException)
-            {
-                // Token is dead. If nothing has been sent yet, a plain 401 lets the
-                // client bounce to re-login.
-                if (start == 0) return StatusCode(401, new { error = "not_authenticated" });
 
-                // Otherwise earlier batches were already deleted: return their
-                // results rather than losing them, and mark every id from this
-                // batch on as not sent (a 401 means this batch was rejected).
-                results.AddRange(valid.Skip(start).Select(id => new DeleteResultRow
-                {
-                    Id = id, Ok = false, Status = 401, Error = "not sent — session expired",
-                }));
-                return Ok(new DeleteResponse { Results = results, Target = bulkUrl, SessionExpired = true });
-            }
-            catch (Exception e) when (!HttpContext.RequestAborted.IsCancellationRequested)
+            var (rows, expired) = await DeleteEachAsync(s, collectionUrl, chunk);
+            results.AddRange(rows);
+            if (expired)
             {
-                results.AddRange(chunk.Select(id => new DeleteResultRow
-                {
-                    Id = id, Ok = false, Status = 0, Error = e.Message,
-                }));
+                results.AddRange(NotSent(valid.Skip(start + chunk.Count)));
+                if (!results.Any(r => r.Ok)) return StatusCode(401, new { error = "not_authenticated" });
+                return Ok(new DeleteResponse { Results = results, Target = ItemUrl(collectionUrl, "{id}"), SessionExpired = true });
             }
         }
 
-        return Ok(new DeleteResponse { Results = results, Target = bulkUrl });
+        return Ok(new DeleteResponse { Results = results, Target = individual ? ItemUrl(collectionUrl, "{id}") : bulkUrl });
     }
+
+    private const int DeleteParallel = 5;
+
+    // DELETE {entity}/{id} for each id, 5 at a time, results in input order.
+    // Once the session expires, ids not yet sent are reported as "not sent".
+    private async Task<(List<DeleteResultRow> Rows, bool Expired)> DeleteEachAsync(
+        WorkdaySessionData s, string collectionUrl, List<string> chunk)
+    {
+        var rows = new DeleteResultRow[chunk.Count];
+        var expired = false;
+        using var gate = new SemaphoreSlim(DeleteParallel);
+
+        var tasks = chunk.Select(async (id, i) =>
+        {
+            await gate.WaitAsync(HttpContext.RequestAborted);
+            try
+            {
+                if (expired) { rows[i] = NotSent(new[] { id })[0]; return; }
+                using var res = await _wd.FetchAsync(s, ItemUrl(collectionUrl, Uri.EscapeDataString(id)), HttpMethod.Delete);
+                if (res.IsSuccessStatusCode)
+                {
+                    rows[i] = new DeleteResultRow { Id = id, Ok = true, Status = (int)res.StatusCode };
+                    return;
+                }
+                var text = await res.Content.ReadAsStringAsync();
+                var errs = ParseErrors(text);
+                var msg = errs.Count > 0
+                    ? string.Join("; ", errs.Select(e => e.Message))
+                    : string.IsNullOrEmpty(text) ? res.ReasonPhrase : (text.Length > 300 ? text[..300] : text);
+                rows[i] = new DeleteResultRow { Id = id, Ok = false, Status = (int)res.StatusCode, Error = msg };
+            }
+            catch (NotAuthenticatedException)
+            {
+                expired = true;
+                rows[i] = NotSent(new[] { id })[0];
+            }
+            catch (Exception e) when (!HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                rows[i] = new DeleteResultRow { Id = id, Ok = false, Status = 0, Error = e.Message };
+            }
+            finally { gate.Release(); }
+        }).ToList();
+
+        await Task.WhenAll(tasks);
+        return (rows.ToList(), expired);
+    }
+
+    // {entity}/{id}, keeping any query string on the collection URL.
+    private static string ItemUrl(string collectionUrl, string id)
+    {
+        var q = collectionUrl.IndexOf('?');
+        return q < 0
+            ? $"{collectionUrl.TrimEnd('/')}/{id}"
+            : $"{collectionUrl[..q].TrimEnd('/')}/{id}{collectionUrl[q..]}";
+    }
+
+    private static List<DeleteResultRow> NotSent(IEnumerable<string> ids) =>
+        ids.Select(id => new DeleteResultRow
+        {
+            Id = id, Ok = false, Status = 401, Error = "not sent — session expired",
+        }).ToList();
 
     // Map a successful bulk-delete response to per-id results. If the API returns
     // a "data" array with per-item errors (matched by id, else by position), those
